@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phân tích thống kê dữ liệu CSV</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f3f6fb;
+      color: #172033;
+      line-height: 1.5;
+    }
+    .container { max-width: 1180px; margin: 24px auto 48px; padding: 0 18px; }
+    .banner {
+      padding: 20px 24px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0b5cab, #338eda);
+      color: #ffffff;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(11, 92, 171, 0.18);
+    }
+    .banner h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .banner p { margin: 0; opacity: 0.94; font-size: 0.95rem; }
+
+    details.acc {
+      background: #ffffff;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e8f0;
+      overflow: hidden;
+    }
+    details.acc summary {
+      padding: 14px 18px;
+      font-weight: 700;
+      font-size: 1.02rem;
+      color: #0b5cab;
+      cursor: pointer;
+      background: #f8fafc;
+      user-select: none;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.acc summary::after { content: "▾"; font-size: 1.1rem; transition: transform 0.2s; }
+    details.acc[open] summary::after { transform: rotate(180deg); }
+    .acc-body { padding: 18px; border-top: 1px solid #e2e8f0; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 160px; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: #334155; }
+    select, input[type="file"], input[type="range"] {
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      background: #fff;
+    }
+    select[multiple] { width: 100%; min-height: 155px; padding: 6px; }
+    button {
+      padding: 9px 15px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      transition: opacity 0.15s;
+    }
+    button:hover:not(:disabled) { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0b5cab; }
+    .btn-info { background: #0284c7; }
+    .btn-success { background: #15803d; }
+    .btn-warning { background: #d97706; }
+    .btn-outline { background: #e2e8f0; color: #1e293b; }
+
+    .status { margin: 8px 0 12px; font-size: 0.93rem; }
+    .ok { color: #137333; font-weight: 600; }
+    .err { color: #b00020; font-weight: 600; }
+
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
+    th { background: #f1f5f9; color: #1e293b; font-weight: 600; }
+    .checkbox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; cursor: pointer; }
+    .chart-wrap { overflow-x: auto; margin-top: 12px; }
+    .footnote { display: block; margin-top: 12px; color: #64748b; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="banner">
+      <h1>Phân tích thống kê dữ liệu CSV</h1>
+      <p>Upload dữ liệu, chọn biến, tính thống kê mô tả và trực quan hóa trực tiếp trên trình duyệt.</p>
+    </header>
+
+    <!-- 1. Upload CSV -->
+    <details class="acc" open>
+      <summary>1. Upload CSV</summary>
+      <div class="acc-body">
+        <div class="row">
+          <input type="file" id="fileInput" accept=".csv,text/csv">
+          <button class="btn-info" id="reloadBtn" onclick="reloadFile()" disabled>Đọc lại</button>
+          <button class="btn-outline" onclick="loadSampleData()">Dùng dữ liệu mẫu (sample_data.csv)</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="sepSelect">Phân cách:</label>
+            <select id="sepSelect">
+              <option value="auto" selected>Tự động</option>
+              <option value=",">Dấu phẩy (,)</option>
+              <option value=";">Dấu chấm phẩy (;)</option>
+              <option value="\t">Tab (\t)</option>
+              <option value="|">Gạch đứng (|)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="decSelect">Thập phân:</label>
+            <select id="decSelect">
+              <option value="." selected>Dấu chấm (.)</option>
+              <option value=",">Dấu phẩy (,)</option>
+            </select>
+          </div>
+        </div>
+        <div id="statusBox" class="status"><b>Chưa có dữ liệu.</b> Hãy chọn file CSV hoặc bấm dùng dữ liệu mẫu.</div>
+        <div id="summaryOutput" class="table-wrap"></div>
+      </div>
+    </details>
+
+    <!-- 2. Bảng dữ liệu -->
+    <details class="acc">
+      <summary>2. Bảng dữ liệu</summary>
+      <div class="acc-body">
+        <div class="row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="numericOnly" onchange="refreshColumnControls()" disabled>
+            Chỉ hiện cột số
+          </label>
+        </div>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="colSelector">Chọn cột (giữ Ctrl / Shift để chọn nhiều cột):</label>
+          <select id="colSelector" multiple disabled></select>
+        </div>
+        <div class="row">
+          <div class="field" style="min-width: 120px;">
+            <label for="tableSize">Số dòng:</label>
+            <select id="tableSize" disabled>
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </div>
+          <label class="checkbox-label" style="margin-top: 18px;">
+            <input type="checkbox" id="showIndex" disabled>
+            Hiện chỉ số
+          </label>
+          <button class="btn-primary" id="showTableBtn" style="margin-top: 18px;" onclick="showTable()" disabled>Hiện bảng</button>
+        </div>
+        <div id="tableOutput" class="table-wrap"></div>
+      </div>
+    </details>
+
+    <!-- 3. Thống kê -->
+    <details class="acc">
+      <summary>3. Thống kê</summary>
+      <div class="acc-body">
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="statSelector">Chọn các chỉ số thống kê (giữ Ctrl để chọn nhiều):</label>
+          <select id="statSelector" multiple disabled>
+            <option value="count" selected>Số hợp lệ</option>
+            <option value="missing" selected>Số thiếu</option>
+            <option value="mean" selected>Trung bình</option>
+            <option value="std" selected>Độ lệch chuẩn</option>
+            <option value="min" selected>Nhỏ nhất</option>
+            <option value="q1">Q1 (25%)</option>
+            <option value="median" selected>Trung vị</option>
+            <option value="q3">Q3 (75%)</option>
+            <option value="max" selected>Lớn nhất</option>
+            <option value="nunique">Số giá trị khác nhau</option>
+          </select>
+        </div>
+        <button class="btn-success" id="calcStatBtn" onclick="calculateStatistics()" disabled>Tính thống kê</button>
+        <div id="statOutput" class="table-wrap"></div>
+      </div>
+    </details>
+
+    <!-- 4. Biểu đồ -->
+    <details class="acc">
+      <summary>4. Biểu đồ</summary>
+      <div class="acc-body">
+        <div class="row">
+          <div class="field">
+            <label for="chartType">Loại biểu đồ:</label>
+            <select id="chartType" onchange="updateChartControls()" disabled>
+              <option value="hist" selected>Histogram</option>
+              <option value="box">Boxplot</option>
+              <option value="scatter">Scatter</option>
+              <option value="line">Đường</option>
+              <option value="bar">Cột</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="xCol">Trục X:</label>
+            <select id="xCol" disabled></select>
+          </div>
+          <div class="field">
+            <label for="yCol">Trục Y:</label>
+            <select id="yCol" disabled></select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field" id="binsWrap">
+            <label for="binsSlider">Số lớp (bins): <span id="binsVal">20</span></label>
+            <input type="range" id="binsSlider" min="5" max="100" step="5" value="20"
+                   oninput="document.getElementById('binsVal').textContent=this.value" disabled>
+          </div>
+          <div class="field">
+            <label for="figWidth">Rộng: <span id="wVal">900</span> px</label>
+            <input type="range" id="figWidth" min="500" max="1100" step="50" value="900"
+                   oninput="document.getElementById('wVal').textContent=this.value" disabled>
+          </div>
+          <div class="field">
+            <label for="figHeight">Cao: <span id="hVal">460</span> px</label>
+            <input type="range" id="figHeight" min="300" max="750" step="20" value="460"
+                   oninput="document.getElementById('hVal').textContent=this.value" disabled>
+          </div>
+        </div>
+        <button class="btn-warning" id="plotBtn" onclick="drawChart()" disabled>Vẽ biểu đồ</button>
+        <div class="chart-wrap"><div id="chartOutput"></div></div>
+      </div>
+    </details>
+
+    <small class="footnote">Dữ liệu chỉ tồn tại trong phiên hiện tại trên trình duyệt và không gửi lên máy chủ.</small>
+  </main>
+
+  <script>
+    const SAMPLE_CSV = `student,group,study_hours,attendance,score
+An,A,3.5,82,68
+Binh,A,5.0,90,78
+Chi,B,6.5,95,88
+Dung,B,2.0,70,55
+Giang,A,7.0,98,93
+Hanh,B,4.5,86,76`;
+
+    const MAX_FILE_SIZE = 15 * 1024 * 1024;
+    const MAX_ROWS = 300000;
+    const MAX_COLS = 200;
+
+    let rawText = "";
+    let fileName = "";
+    let headers = [];
+    let rows = [];
+    let numericCols = [];
+
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > MAX_FILE_SIZE) {
+        showError("File vượt giới hạn 15 MB.");
+        return;
+      }
+      fileName = file.name;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        rawText = ev.target.result;
+        document.getElementById("reloadBtn").disabled = false;
+        parseAndLoad();
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    function loadSampleData() {
+      fileName = "sample_data.csv";
+      rawText = SAMPLE_CSV;
+      document.getElementById("reloadBtn").disabled = false;
+      parseAndLoad();
+    }
+
+    function reloadFile() {
+      if (rawText) parseAndLoad();
+    }
+
+    function detectSeparator(firstLine) {
+      const candidates = [",", ";", "\t", "|"];
+      let best = ",", maxCount = -1;
+      for (const sep of candidates) {
+        const count = firstLine.split(sep).length - 1;
+        if (count > maxCount) { maxCount = count; best = sep; }
+      }
+      return best;
+    }
+
+    function splitCsvLine(line, sep) {
+      const out = [];
+      let cur = "", inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = !inQuotes; }
+        } else if (ch === sep && !inQuotes) {
+          out.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function toNum(val) {
+      if (val === null || val === undefined) return NaN;
+      let s = String(val).trim();
+      if (!s) return NaN;
+      if (document.getElementById("decSelect").value === ",") {
+        s = s.replace(/\./g, "").replace(",", ".");
+      }
+      const n = Number(s);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    function parseAndLoad() {
+      const clean = rawText.replace(/^\uFEFF/, "").trim();
+      if (!clean) { showError("File không chứa dữ liệu."); return; }
+      const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length < 2) { showError("File cần có ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu."); return; }
+
+      let sepChoice = document.getElementById("sepSelect").value;
+      const sep = sepChoice === "auto" ? detectSeparator(lines[0]) : (sepChoice === "\\t" ? "\t" : sepChoice);
+
+      headers = splitCsvLine(lines[0], sep).map((h, i) => h || `Col_${i + 1}`);
+      if (headers.length > MAX_COLS) { showError(`File vượt giới hạn ${MAX_COLS} cột.`); return; }
+
+      rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const vals = splitCsvLine(lines[i], sep);
+        const obj = {};
+        headers.forEach((h, idx) => obj[h] = vals[idx] !== undefined ? vals[idx] : "");
+        rows.push(obj);
+      }
+      if (rows.length > MAX_ROWS) { showError(`File vượt giới hạn ${MAX_ROWS.toLocaleString()} dòng.`); return; }
+
+      numericCols = headers.filter(col => {
+        const nonEmpty = rows.map(r => r[col]).filter(v => v !== "");
+        if (!nonEmpty.length) return false;
+        const validNums = nonEmpty.filter(v => !Number.isNaN(toNum(v)));
+        return validNums.length === nonEmpty.length;
+      });
+
+      document.getElementById("statusBox").innerHTML =
+        `<span class="ok">Đã đọc: ${escapeHtml(fileName)} | ${rows.length.toLocaleString()} dòng | ${headers.length} cột</span>`;
+      setDataControls(true);
+      refreshColumnControls();
+      showDataSummary();
+      document.getElementById("tableOutput").innerHTML = "";
+      document.getElementById("statOutput").innerHTML = "";
+      document.getElementById("chartOutput").innerHTML = "";
+    }
+
+    function showError(msg) {
+      headers = []; rows = []; numericCols = [];
+      document.getElementById("statusBox").innerHTML = `<span class="err">Lỗi: ${escapeHtml(msg)}</span>`;
+      document.getElementById("summaryOutput").innerHTML = "";
+      setDataControls(false);
+    }
+
+    function setDataControls(enabled) {
+      const ids = ["numericOnly", "colSelector", "tableSize", "showIndex", "showTableBtn",
+                   "statSelector", "calcStatBtn", "chartType", "xCol", "yCol", "binsSlider",
+                   "figWidth", "figHeight", "plotBtn"];
+      ids.forEach(id => document.getElementById(id).disabled = !enabled);
+    }
+
+    function refreshColumnControls() {
+      if (!headers.length) return;
+      const onlyNum = document.getElementById("numericOnly").checked;
+      const shown = onlyNum ? numericCols : headers;
+      const colSel = document.getElementById("colSelector");
+      colSel.innerHTML = shown.map((c, i) => `<option value="${escapeHtml(c)}" ${i < 5 ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+
+      const xSel = document.getElementById("xCol");
+      const ySel = document.getElementById("yCol");
+      const yOpts = numericCols.length ? numericCols : headers;
+      xSel.innerHTML = headers.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      ySel.innerHTML = yOpts.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      if (yOpts.length > 1) ySel.selectedIndex = yOpts.length - 1;
+      updateChartControls();
+    }
+
+    function showDataSummary() {
+      let html = `<h4>Tóm tắt cấu trúc dữ liệu</h4><table><thead><tr>
+        <th>Cột</th><th>Kiểu dữ liệu</th><th>Hợp lệ</th><th>Thiếu</th><th>Phân biệt</th>
+      </tr></thead><tbody>`;
+      for (const col of headers) {
+        const vals = rows.map(r => r[col]);
+        const valid = vals.filter(v => v !== "");
+        const missing = vals.length - valid.length;
+        const nunique = new Set(valid).size;
+        const dtype = numericCols.includes(col) ? "number" : "text";
+        html += `<tr><td><b>${escapeHtml(col)}</b></td><td>${dtype}</td><td>${valid.length}</td><td>${missing}</td><td>${nunique}</td></tr>`;
+      }
+      html += `</tbody></table>`;
+      document.getElementById("summaryOutput").innerHTML = html;
+    }
+
+    function getSelectedColumns() {
+      const opts = Array.from(document.getElementById("colSelector").selectedOptions).map(o => o.value);
+      return opts.length ? opts : headers;
+    }
+
+    function showTable() {
+      if (!rows.length) return;
+      const cols = getSelectedColumns();
+      const limit = Number(document.getElementById("tableSize").value);
+      const showIdx = document.getElementById("showIndex").checked;
+      const slice = rows.slice(0, limit);
+
+      let html = `<h4>${slice.length} dòng đầu tiên</h4><table><thead><tr>`;
+      if (showIdx) html += `<th>#</th>`;
+      cols.forEach(c => html += `<th>${escapeHtml(c)}</th>`);
+      html += `</tr></thead><tbody>`;
+      slice.forEach((r, idx) => {
+        html += `<tr>`;
+        if (showIdx) html += `<td>${idx}</td>`;
+        cols.forEach(c => html += `<td>${escapeHtml(r[c])}</td>`);
+        html += `</tr>`;
+      });
+      html += `</tbody></table>`;
+      document.getElementById("tableOutput").innerHTML = html;
+    }
+
+    function quantile(sorted, q) {
+      if (!sorted.length) return NaN;
+      const pos = (sorted.length - 1) * q;
+      const base = Math.floor(pos);
+      const rest = pos - base;
+      return sorted[base + 1] !== undefined
+        ? sorted[base] + rest * (sorted[base + 1] - sorted[base])
+        : sorted[base];
+    }
+
+    function computeStat(col, stat) {
+      const raw = rows.map(r => r[col]);
+      const valid = raw.filter(v => v !== "");
+      if (stat === "count") return valid.length;
+      if (stat === "missing") return raw.length - valid.length;
+      if (stat === "nunique") return new Set(valid).size;
+
+      const nums = valid.map(toNum).filter(v => !Number.isNaN(v)).sort((a, b) => a - b);
+      if (!nums.length) return "NaN";
+      const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+      if (stat === "mean") return mean.toFixed(4);
+      if (stat === "std") {
+        if (nums.length < 2) return "NaN";
+        const variance = nums.reduce((a, b) => a + (b - mean) ** 2, 0) / (nums.length - 1);
+        return Math.sqrt(variance).toFixed(4);
+      }
+      if (stat === "min") return nums[0].toFixed(4);
+      if (stat === "q1") return quantile(nums, 0.25).toFixed(4);
+      if (stat === "median") return quantile(nums, 0.5).toFixed(4);
+      if (stat === "q3") return quantile(nums, 0.75).toFixed(4);
+      if (stat === "max") return nums[nums.length - 1].toFixed(4);
+      return "NaN";
+    }
+
+    function calculateStatistics() {
+      if (!rows.length) return;
+      const selStats = Array.from(document.getElementById("statSelector").selectedOptions);
+      if (!selStats.length) {
+        document.getElementById("statOutput").innerHTML = `<p class="err">Hãy chọn ít nhất một thống kê.</p>`;
+        return;
+      }
+      const cols = getSelectedColumns();
+      let html = `<h4>Kết quả thống kê</h4><table><thead><tr><th>Biến</th>`;
+      selStats.forEach(s => html += `<th>${escapeHtml(s.text)}</th>`);
+      html += `</tr></thead><tbody>`;
+      cols.forEach(col => {
+        html += `<tr><td><b>${escapeHtml(col)}</b></td>`;
+        selStats.forEach(s => html += `<td>${computeStat(col, s.value)}</td>`);
+        html += `</tr>`;
+      });
+      html += `</tbody></table>`;
+      document.getElementById("statOutput").innerHTML = html;
+    }
+
+    function updateChartControls() {
+      const chart = document.getElementById("chartType").value;
+      document.getElementById("binsWrap").style.display = chart === "hist" ? "flex" : "none";
+      document.getElementById("xCol").disabled = (chart === "hist" || chart === "box") || !rows.length;
+    }
+
+    function drawChart() {
+      if (!rows.length) return;
+      const chart = document.getElementById("chartType").value;
+      const xCol = document.getElementById("xCol").value;
+      const yCol = document.getElementById("yCol").value;
+      const bins = Number(document.getElementById("binsSlider").value);
+      const width = Number(document.getElementById("figWidth").value);
+      const height = Number(document.getElementById("figHeight").value);
+
+      let trace, layout = { width, height, margin: { l: 55, r: 24, t: 50, b: 55 } };
+
+      if (chart === "hist") {
+        const yVals = rows.map(r => toNum(r[yCol])).filter(v => !Number.isNaN(v));
+        trace = { x: yVals, type: "histogram", nbinsx: bins, marker: { color: "#0b5cab", line: { color: "#fff", width: 1 } } };
+        layout.title = `Histogram của ${yCol}`;
+        layout.xaxis = { title: yCol };
+        layout.yaxis = { title: "Tần số" };
+      } else if (chart === "box") {
+        const yVals = rows.map(r => toNum(r[yCol])).filter(v => !Number.isNaN(v));
+        trace = { y: yVals, name: yCol, type: "box", marker: { color: "#0b5cab" } };
+        layout.title = `Boxplot của ${yCol}`;
+        layout.yaxis = { title: "Giá trị" };
+      } else if (chart === "scatter" || chart === "line") {
+        const pairs = rows
+          .map(r => ({ x: numericCols.includes(xCol) ? toNum(r[xCol]) : r[xCol], y: toNum(r[yCol]) }))
+          .filter(p => p.x !== "" && !Number.isNaN(p.x) && !Number.isNaN(p.y));
+        trace = {
+          x: pairs.map(p => p.x),
+          y: pairs.map(p => p.y),
+          type: "scatter",
+          mode: chart === "scatter" ? "markers" : "lines+markers",
+          marker: { color: "#0b5cab", size: 7 }
+        };
+        layout.title = `${yCol} theo ${xCol}`;
+        layout.xaxis = { title: xCol };
+        layout.yaxis = { title: yCol };
+      } else {
+        const groups = new Map();
+        rows.forEach(r => {
+          const k = r[xCol];
+          const v = toNum(r[yCol]);
+          if (k !== "" && !Number.isNaN(v)) {
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(v);
+          }
+        });
+        const entries = Array.from(groups.entries()).slice(0, 30);
+        trace = {
+          x: entries.map(e => e[0]),
+          y: entries.map(e => e[1].reduce((a, b) => a + b, 0) / e[1].length),
+          type: "bar",
+          marker: { color: "#338eda" }
+        };
+        layout.title = `Trung bình ${yCol} theo ${xCol}`;
+        layout.xaxis = { title: xCol };
+        layout.yaxis = { title: `Trung bình ${yCol}` };
+      }
+
+      Plotly.newPlot("chartOutput", [trace], layout, { responsive: true });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
